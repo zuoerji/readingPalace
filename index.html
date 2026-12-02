@@ -50,6 +50,7 @@
   }
   #back:hover { background: rgba(216,180,99,.14); }
   body.inside #back { display: block; }
+  body.book #back { display: none; } /* 书的返回按钮在面板顶部，避免被面板挡住 */
   /* 内景是浅色墙面，品牌字要反过来用深色；垫一层浅底避开顶部深色天花 */
   body.inside .brand {
     background: rgba(240,229,205,.88); padding: 8px 14px;
@@ -77,7 +78,7 @@
   #palaces button.active {
     color: var(--gold); border-color: rgba(216,180,99,.6); background: rgba(216,180,99,.14);
   }
-  body.inside #palaces { display: none; }
+  body.inside #palaces, body.book #palaces { display: none; }
 
   #hint {
     position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
@@ -90,6 +91,7 @@
 
   #card {
     position: absolute; right: 42px; bottom: 42px; width: 320px; pointer-events: auto;
+    max-height: calc(100vh - 84px); overflow-y: auto;
     padding: 26px 26px 22px; border-radius: 6px;
     background: linear-gradient(160deg, #f3ead4, #e2d4b6); color: #2c261d;
     box-shadow: 0 24px 60px rgba(0,0,0,.5); border-top: 4px solid var(--seal);
@@ -100,6 +102,19 @@
   #card h2 { margin: 14px 0 4px; font-size: 26px; letter-spacing: 2px; }
   #card .author { font-family: system-ui, sans-serif; font-size: 13px; color: #7b6a4c; }
   #card p { margin: 16px 0 0; font-size: 15px; line-height: 1.9; }
+  #card .note-block { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #b9a884; }
+  #card .note-head { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 3px; color: #8a7550; }
+  #card .note-item + .note-item { margin-top: 12px; }
+  #card .note-label {
+    display: inline-block; font-family: system-ui, sans-serif; font-size: 11px; color: #8a7550;
+    border: 1px solid #b9a884; border-radius: 999px; padding: 2px 9px; margin-bottom: 7px;
+  }
+  #card blockquote {
+    margin: 0; padding-left: 12px; border-left: 3px solid var(--seal);
+    font-size: 14px; line-height: 1.8; color: #3b3228;
+  }
+  #card .note-source { margin-top: 4px; font-family: system-ui, sans-serif; font-size: 11px; color: #8a7550; text-align: right; }
+  #card #cardThought { margin: 0; font-size: 14px; line-height: 1.8; }
   #card .next {
     margin-top: 20px; padding-top: 14px; border-top: 1px dashed #b9a884;
     font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 1px; color: #8a7550;
@@ -108,6 +123,120 @@
     position: absolute; top: 12px; right: 16px; cursor: pointer; font-size: 20px;
     color: #8a7550; line-height: 1;
   }
+
+  /* ---------- 书页阅读器：目录 + 我的感悟（覆盖在 3D 翻书场景上） ---------- */
+  #reader {
+    position: absolute; inset: 0; display: none; pointer-events: auto;
+    align-items: center; justify-content: center; padding: 34px;
+  }
+  body.book #reader.show { display: flex; }
+  .reader-panel {
+    width: min(1080px, 94vw); height: min(720px, 86vh);
+    display: grid; grid-template-columns: 290px 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "top top" "toc page";
+    background: linear-gradient(135deg, #f5ecd7, #e8d9b9); color: #2c261d;
+    border-radius: 8px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,.7), 0 0 0 6px rgba(42,32,24,.55);
+    border: 1px solid #b79b6b;
+  }
+  .reader-top {
+    grid-area: top; display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 26px; border-bottom: 2px solid #b79b6b;
+    background: linear-gradient(#efe2c4, #e6d6b4);
+  }
+  .reader-actions { display: flex; gap: 8px; }
+  .reader-top .rt-title { font-size: 24px; letter-spacing: 3px; font-weight: 600; }
+  .reader-top .rt-title em {
+    font: 13px system-ui, sans-serif; color: #7b6a4c; font-style: normal;
+    margin-left: 10px; letter-spacing: 1px;
+  }
+  .reader-top button {
+    pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 14px;
+    letter-spacing: 2px; padding: 8px 18px; border-radius: 999px; color: #6d2b25;
+    border: 1px solid #a63b2c; background: transparent; transition: .2s;
+  }
+  .reader-top button:hover { background: #a63b2c; color: #f3ead4; }
+  .reader-toc {
+    grid-area: toc; padding: 22px 0 18px; overflow-y: auto;
+    background: rgba(120,90,50,.07); border-right: 1px solid rgba(120,90,50,.35);
+    box-shadow: inset -12px 0 18px -12px rgba(60,40,20,.45);
+  }
+  .toc-head {
+    font: 13px system-ui, sans-serif; letter-spacing: 6px; color: #8a7550;
+    padding: 0 22px 14px;
+  }
+  .toc-item {
+    display: flex; gap: 12px; align-items: baseline; width: 100%; text-align: left;
+    padding: 9px 20px; cursor: pointer; pointer-events: auto; background: transparent;
+    border: 0; border-left: 3px solid transparent; font-family: inherit;
+    color: #4a3f30; transition: .18s;
+  }
+  .toc-item:hover { background: rgba(166,59,44,.07); }
+  .toc-item.active { background: rgba(166,59,44,.1); border-left-color: #a63b2c; color: #6d2b25; }
+  .toc-no { flex: 0 0 28px; font-size: 15px; color: #a63b2c; text-align: center; }
+  .toc-name { font-size: 17px; line-height: 1.3; }
+  .toc-name small {
+    display: block; font: 11px system-ui, sans-serif; color: #8a7550;
+    margin-top: 3px; letter-spacing: 1px;
+  }
+  .reader-page { grid-area: page; overflow-y: auto; padding: 28px 36px 34px; }
+  .page-chapter { font-size: 30px; font-weight: 600; letter-spacing: 3px; }
+  .page-brief { margin-top: 14px; font-size: 16px; line-height: 2; color: #443a2c; }
+  .page-quote {
+    margin-top: 22px; padding: 16px 20px; border-left: 4px solid #a63b2c;
+    background: rgba(166,59,44,.05); border-radius: 0 6px 6px 0;
+  }
+  .q-label { font: 11px system-ui, sans-serif; letter-spacing: 3px; color: #8a7550; }
+  .page-quote blockquote { margin: 10px 0 0; font-size: 17px; line-height: 1.9; color: #3b3228; }
+  .q-source { margin-top: 8px; text-align: right; font: 12px system-ui, sans-serif; color: #8a7550; }
+  .notes-sec { margin-top: 28px; border-top: 1px dashed #b9a884; padding-top: 18px; }
+  .notes-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .note-tab {
+    pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 15px;
+    letter-spacing: 1px; padding: 8px 16px; border-radius: 999px;
+    border: 1px solid #c3ad82; background: transparent; color: #8a7550;
+  }
+  .note-tab:hover { border-color: #a63b2c; color: #6d2b25; }
+  .note-tab.active { background: #a63b2c; border-color: #a63b2c; color: #f3ead4; }
+  .note-tab span { font: 11px system-ui, sans-serif; opacity: .8; }
+  .note-empty { margin-top: 14px; font-size: 14px; color: #8a7550; line-height: 1.8; }
+  .note-card {
+    position: relative; margin-top: 12px; padding: 14px 40px 14px 16px;
+    background: #fbf4e2; border: 1px solid #d8c69e; border-radius: 5px;
+  }
+  .note-card.community { background: #f6efdb; padding-right: 16px; }
+  .note-author { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .note-avatar {
+    width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%;
+    display: grid; place-items: center; font: 12px system-ui, sans-serif;
+    background: #b79b6b; color: #fff8ea;
+  }
+  .note-author .note-name { font-size: 13px; color: #6d2b25; }
+  .note-author .note-time {
+    margin-left: auto; font: 11px system-ui, sans-serif; color: #9a8a6a;
+  }
+  .note-card-text { font-size: 15px; line-height: 1.85; color: #3b3228; white-space: pre-wrap; }
+  .note-card-time { margin-top: 8px; font: 11px system-ui, sans-serif; color: #9a8a6a; }
+  .note-del {
+    position: absolute; top: 10px; right: 12px; pointer-events: auto; cursor: pointer;
+    border: 0; background: transparent; color: #a63b2c; font-size: 18px; line-height: 1;
+  }
+  .note-compose { margin-top: 18px; }
+  .note-compose textarea {
+    width: 100%; min-height: 84px; resize: vertical; padding: 12px 14px;
+    font-family: inherit; font-size: 15px; line-height: 1.7; color: #2c261d;
+    background: #fbf4e2; border: 1px solid #c3ad82; border-radius: 5px;
+    outline: none; pointer-events: auto;
+  }
+  .note-compose textarea:focus { border-color: #a63b2c; }
+  .note-compose button {
+    margin-top: 10px; pointer-events: auto; cursor: pointer; font-family: inherit;
+    font-size: 14px; letter-spacing: 2px; padding: 9px 22px; border: 0;
+    border-radius: 4px; background: #a63b2c; color: #f3ead4; transition: .2s;
+  }
+  .note-compose button:hover { background: #6d2b25; }
+  body.book #hint { display: none; }
 
   #fade {
     position: fixed; inset: 0; background: #080d14; opacity: 0; z-index: 20;
@@ -129,6 +258,17 @@
     #palaces button { font-size: 11px; padding: 6px 11px; }
     #hint { bottom: 20px; font-size: 11px; padding: 9px 16px; }
     #card { right: 16px; left: 16px; bottom: 20px; width: auto; }
+    #reader { padding: 12px; }
+    .reader-panel { grid-template-columns: 132px 1fr; width: 96vw; height: 92vh; }
+    .reader-top { padding: 12px 16px; }
+    .reader-top .rt-title { font-size: 18px; }
+    .reader-toc { padding-top: 16px; }
+    .toc-head { padding: 0 12px 10px; letter-spacing: 3px; }
+    .toc-item { padding: 10px 12px; gap: 6px; }
+    .toc-no { flex-basis: 20px; font-size: 13px; }
+    .toc-name { font-size: 14px; }
+    .reader-page { padding: 20px 18px; }
+    .page-chapter { font-size: 24px; }
   }
 </style>
 </head>
@@ -150,8 +290,55 @@
     <div class="tag" id="cardTag">藏书 · 001</div>
     <h2 id="cardTitle"></h2>
     <div class="author" id="cardAuthor"></div>
-    <p id="cardNote"></p>
-    <div class="next">下一步：从书名进入正文与笔记层</div>
+    <div class="note-block" id="cardNoteBlock">
+      <div class="note-head">读书笔记</div>
+      <div class="note-item">
+        <span class="note-label">原文引用</span>
+        <blockquote id="cardQuote"></blockquote>
+        <div class="note-source" id="cardSource"></div>
+      </div>
+      <div class="note-item">
+        <span class="note-label">我的感悟</span>
+        <p id="cardThought"></p>
+      </div>
+    </div>
+    <div class="next" id="cardNext">下一步：从书名翻开第一页</div>
+  </div>
+
+  <div id="reader">
+    <div class="reader-panel">
+      <div class="reader-top">
+        <div class="rt-title">《万历十五年》<em>黄仁宇 · 1979</em></div>
+        <div class="reader-actions">
+          <button id="readerBack">← 返回书架</button>
+          <button id="readerExit">回到宫外</button>
+        </div>
+      </div>
+      <div class="reader-toc">
+        <div class="toc-head">目 录</div>
+        <div id="tocList"></div>
+      </div>
+      <div class="reader-page">
+        <div class="page-chapter" id="pageChapter"></div>
+        <div class="page-brief" id="pageBrief"></div>
+        <div class="page-quote">
+          <div class="q-label">原文摘录</div>
+          <blockquote id="pageQuoteText"></blockquote>
+          <div class="q-source" id="pageQuoteSource"></div>
+        </div>
+        <div class="notes-sec">
+          <div class="notes-tabs">
+            <button class="note-tab active" id="tabCommunity">书友感受 <span id="communityCount"></span></button>
+            <button class="note-tab" id="tabMine">我的笔记 <span id="mineCount"></span></button>
+          </div>
+          <div id="noteList"></div>
+          <div class="note-compose" id="noteCompose">
+            <textarea id="noteInput" placeholder="读到共鸣的地方，随手记一句…"></textarea>
+            <button id="noteAdd">记下这一条</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -180,39 +367,85 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
    加新宫殿：复制一项，改 id / name / books / style / modelUrl 即可。
    modelUrl 填 GLB 路径（可为 Draco 压缩）就自动改用现成模型；
    留 null 则用下面的程序化几何建造。                          */
+// 当前实际上架的书：文渊阁只有《万历十五年》，天一阁暂空
 const BOOKS_HISTORY = [
-  { t: '史记', c: '#4a5a62' }, { t: '国史大纲', c: '#6b5545' },
-  { t: '乡土中国', c: '#5b6b52' },
   { t: '万历十五年', c: '#8c3b32', hero: true, author: '黄仁宇 · 1979',
-    note: '从一场看似平平无奇的年份，看一个庞大帝国怎样被制度慢慢耗空。这一本，是宫殿里第一间亮着灯的书房。' },
-  { t: '中国历代政治得失', s: '历代政治得失', c: '#4c4a63' }, { t: '叫魂', c: '#7a4a3a' },
-  { t: '天朝的崩溃', c: '#3f5b63' }, { t: '显微镜下的大明', s: '显微镜下大明', c: '#63543c' },
-  { t: '红楼梦', c: '#7c3f4a' }, { t: '百年孤独', c: '#4b6252' },
-  { t: '人类简史', c: '#5a5a6e' }, { t: '全球通史', c: '#455a55' },
-  { t: '置身事内', c: '#6a5240' }, { t: '沉默的大多数', c: '#4a5266' },
-  { t: '江城', c: '#54604a' }, { t: '寻路中国', c: '#6b4b46' },
-  { t: '娱乐至死', c: '#5d4a5e' }, { t: '乌合之众', c: '#4d5c68' },
-  { t: '失控', c: '#3f5460' }, { t: '万历野获编', c: '#6d5540' },
-  { t: '利玛窦中国札记', s: '利玛窦札记', c: '#4e5d50' }, { t: '乡土重建', c: '#635b45' },
-  { t: '美的历程', c: '#754a48' }, { t: '中国古代服饰研究', s: '古代服饰研究', c: '#4a5a55' },
+    // 整书笔记：quote + source 与 thought 成对；原文只放短句，不贴全文
+    note: {
+      quote: '总之，在历史上，万历十五年实为平平淡淡的一年。',
+      source: '《万历十五年·自序》',
+      thought: '一本专写"无事发生"的书，反而最能看出制度哪里坏了。读的时候别只盯事件，要盯这些人为什么只能那么选。',
+    },
+    brief: '一本专写“无事发生”的书。1587 年表面四海升平，张居正已死五年，海瑞、戚继光相继离世，皇帝开始怠政。黄仁宇从这一年的平静里，听见了一个王朝齿轮咬不动的声音。',
+    bookView: true, // 点这本书翻开第一页
+    // 目录：点任一章进来，右页显示导读 + 原文短句，并可在下方写自己的感悟
+    chapters: [
+      { id: 'preface', no: '序', title: '自序', sub: '平淡的一年',
+        brief: '黄仁宇从一个“无事发生”的年份切进去。1587 年，帝国看起来一切如常，制度的齿轮却已经开始咬不动。',
+        quote: '总之，在历史上，万历十五年实为平平淡淡的一年。', source: '《万历十五年·自序》' },
+      { id: 'c1', no: '一', title: '背景', sub: '皇帝与文官',
+        brief: '万历想做的事，几乎都做不成。他面对的不是某个坏人，而是一整套把皇帝也“管”起来的文官制度。',
+        quote: '', source: '' },
+      { id: 'c2', no: '二', title: '首辅申时行', sub: '调和的艺术',
+        brief: '夹在皇帝和文官之间，申时行选择两头周旋。所谓“和稀泥”，有时是看清制度边界后的无奈之举。',
+        quote: '', source: '' },
+      { id: 'c3', no: '三', title: '世间已无张居正', sub: '人亡政息',
+        brief: '张居正死后被清算，改革成果大多废止。改革靠的是他个人权威，始终没有长成制度。',
+        quote: '世间已无张居正', source: '第三章标题' },
+      { id: 'c4', no: '四', title: '活着的祖宗', sub: '被架空的皇帝',
+        brief: '皇帝被抬到近乎神圣的位置，也因此被剥夺了真正做事的空间。他成了“活着的祖宗”。',
+        quote: '', source: '' },
+      { id: 'c5', no: '五', title: '海瑞', sub: '古怪的模范官僚',
+        brief: '海瑞的道德无可挑剔，却处处碰壁。一个把原则用到极致的清官，为什么反而办不成事？',
+        quote: '', source: '' },
+      { id: 'c6', no: '六', title: '戚继光', sub: '孤独的将领',
+        brief: '军事天才也拗不过重文轻武的体制。戚继光的成功，靠的是张居正的庇护；庇护一没，他也走到尽头。',
+        quote: '', source: '' },
+      { id: 'c7', no: '七', title: '李贽', sub: '自相冲突的哲学家',
+        brief: '他反对假道学，却仍被自己身处的文化困住。连“看透”，都很难真正跳出时代。',
+        quote: '七十老翁何所求！', source: '第七章《李贽》' },
+      { id: 'end', no: '终', title: '结语', sub: '失败的总记录',
+        brief: '把视野拉长，1587 年这个平淡年份，成了一个王朝失败的总记录。二十多年后，明亡。',
+        quote: '万历丁亥年的年鉴，是为历史上一部失败的总记录。', source: '《万历十五年·结语》' },
+    ],
+    // 书友感受：只读示例数据。后续接后台时替换这一份即可，渲染逻辑不用动。
+    communityNotes: {
+      overview: [
+        { author: '老周', text: '最狠的地方是：书里几乎没有坏人。每个人都在按规矩办事，规矩本身却把所有人往死路上推。', time: 1764000000000 },
+        { author: '阿梨', text: '读完最大的感受，黄仁宇不是在写历史，是在写一套系统怎么把好人慢慢磨成零件。', time: 1764086400000 },
+      ],
+      preface: [
+        { author: '木木', text: '标题叫万历十五年，写的其实是一整个王朝的慢性病。1587 只是切片。', time: 1764172800000 },
+      ],
+      c1: [
+        { author: '看山', text: '万历想立自己喜欢的儿子当太子，文官们死活不干。看着像皇帝，其实是个签字机器。', time: 1764259200000 },
+      ],
+      c2: [
+        { author: '大雄', text: '以前觉得和稀泥是贬义，看完这章才明白：不把事情做绝，有时候是唯一还能做事的办法。', time: 1764345600000 },
+      ],
+      c3: [
+        { author: '橘子', text: '改革靠人，人一走就散；靠制度，才能留下。这条放到今天也成立。', time: 1764432000000 },
+        { author: '老周', text: '张居正被清算那段看得后背发凉——他做对了所有事，唯独没给自己留退路。', time: 1764518400000 },
+      ],
+      c4: [
+        { author: '知了', text: '被供起来的皇帝，反而最没有自由。位置越高，能做的事越少。', time: 1764604800000 },
+      ],
+      c5: [
+        { author: '阿七', text: '海瑞不是不对，是把道德当成唯一标准之后，整个系统就不知道该怎么跟他相处了。', time: 1764691200000 },
+      ],
+      c6: [
+        { author: '小河', text: '戚家军那么能打，最后还是被文官挤走。位置不对，本事再大也没用。', time: 1764777600000 },
+      ],
+      c7: [
+        { author: '叶子', text: '他看得最透，也最痛苦。因为看透不等于跳得出去。', time: 1764864000000 },
+      ],
+      end: [
+        { author: '老陈', text: '1587 年什么都没发生，但所有坏事都已经埋好了伏笔。', time: 1764950400000 },
+      ],
+    },
+  },
 ];
-const BOOKS_CRAFT = [
-  { t: '算法导论', c: '#3f5460' }, { t: '编译原理', c: '#5a4b63' },
-  { t: '计算机网络', c: '#456055' },
-  { t: '代码整洁之道', c: '#7a4a3a', hero: true, author: 'Robert C. Martin',
-    note: '第二座宫殿的第一本。技术书讲的是取舍，史学书讲的是同一个取舍在漫长时间里的结果。' },
-  { t: '设计模式', c: '#6b5545' }, { t: '重构', c: '#4a5a62' },
-  { t: '深入理解计算机系统', s: '深入理解CS', c: '#5d4a5e' }, { t: '数据库系统概念', c: '#4d5c68' },
-  { t: '操作系统概念', c: '#63543c' }, { t: '分布式系统', c: '#4b6252' },
-  { t: '领域驱动设计', s: '领域驱动', c: '#754a48' }, { t: '人月神话', c: '#6d5540' },
-  { t: '程序员修炼之道', s: '修炼之道', c: '#54604a' },
-  { t: 'effective java', s: '高效Java', c: '#5a5a6e' },
-  { t: 'JavaScript高级程序设计', s: 'JS程序设计', c: '#6a5240' }, { t: '图解HTTP', c: '#3f5b63' },
-  { t: '深度工作', c: '#4a5a62' }, { t: '人件', c: '#6b5545' },
-  { t: '代码大全', c: '#5b6b52' }, { t: '软件工程', c: '#7a4a3a' },
-  { t: '计算机组成原理', s: '计算机组成', c: '#3f5b63' }, { t: '测试驱动开发', c: '#63543c' },
-  { t: '微服务设计', c: '#7c3f4a' }, { t: '前端工程化', c: '#4b6252' },
-];
+const BOOKS_CRAFT = [];
 
 const PALACES = [
   {
@@ -693,14 +926,17 @@ function buildBookWall(cfg) {
 
   const list = [];
   const BW = 1.28, GAP = .16, rowY = [1.55, 3.72, 5.89];
+  // 书少时居中摆放，不要缩在左下角
+  const cols = Math.min(8, Math.max(1, cfg.books.length));
+  const firstRow = cfg.books.length <= 8 ? 1 : 0;
   cfg.books.forEach((book, i) => {
-    const row = Math.floor(i / 8), col = i % 8;
+    const row = firstRow + Math.floor(i / cols), col = i % cols;
     const sideMat = mat(new THREE.Color(book.c).multiplyScalar(.72));
     const m = new THREE.Mesh(new THREE.BoxGeometry(BW, 1.92, .34), [
       sideMat, sideMat, sideMat, sideMat,
       new THREE.MeshStandardMaterial({ map: bookTexture(book), roughness: .9 }), sideMat,
     ]);
-    m.position.set((col - 3.5) * (BW + GAP), rowY[row], book.hero ? -3.02 : -3.18);
+    m.position.set((col - (cols - 1) / 2) * (BW + GAP), rowY[row], book.hero ? -3.02 : -3.18);
     m.userData = { book, baseZ: m.position.z, targetZ: m.position.z };
     g.add(m); list.push(m);
   });
@@ -716,12 +952,141 @@ function buildBookWall(cfg) {
   return { group: g, books: list };
 }
 
+/* ---------- 6.5 翻开第一页：从《万历十五年》进入 ---------- */
+let bookView = null;
+
+function wrapText(g, text, x, y, maxW, lineH, maxLines = 99) {
+  let line = '', n = 0;
+  for (const ch of Array.from(text)) {
+    if (g.measureText(line + ch).width > maxW && line) {
+      g.fillText(line, x, y + n * lineH); line = ch; n++;
+      if (n >= maxLines) return y + (n - 1) * lineH;
+    } else line += ch;
+  }
+  if (line) g.fillText(line, x, y + n * lineH);
+  return y + n * lineH;
+}
+
+function bookPageTexture(kind, book) {
+  if (kind === 'cover') {
+    return canvasTexture(1024, 1400, (g, W, H) => {
+      g.fillStyle = '#6d2b25'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#c9a24f'; g.lineWidth = 14; g.strokeRect(48, 48, W - 96, H - 96);
+      g.strokeStyle = 'rgba(240,223,182,.5)'; g.lineWidth = 3; g.strokeRect(72, 72, W - 144, H - 144);
+      g.fillStyle = '#f0dfb6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '600 92px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+      g.fillText('万历十五年', W / 2, 470);
+      g.font = '36px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+      g.fillText('黄仁宇 · 1979', W / 2, 570);
+      g.fillStyle = '#a63b2c'; g.fillRect(W / 2 - 70, 1130, 140, 140);
+      g.fillStyle = '#f0dfb6'; g.font = '600 48px "KaiTi","STKaiti",serif';
+      g.fillText('读书', W / 2, 1200);
+    });
+  }
+  if (kind === 'left') {
+    return canvasTexture(1024, 1400, (g, W, H) => {
+      g.fillStyle = '#e8dcc0'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = 'rgba(120,90,50,.3)'; g.lineWidth = 3; g.strokeRect(38, 38, W - 76, H - 76);
+      g.fillStyle = '#2c261d'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '600 96px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+      const chars = Array.from('读书宫殿');
+      chars.forEach((ch, i) => g.fillText(ch, W / 2, 380 + i * 130));
+      g.fillStyle = '#a63b2c'; g.fillRect(W / 2 - 62, 1050, 124, 124);
+      g.fillStyle = '#efe3c8'; g.font = '600 44px "KaiTi","STKaiti",serif';
+      g.fillText('读 书', W / 2, 1112);
+      g.fillStyle = '#8a7550'; g.font = '26px system-ui, sans-serif';
+      g.fillText('翻开第一页', W / 2, 1250);
+    });
+  }
+  return canvasTexture(1024, 1400, (g, W, H) => {
+    g.fillStyle = '#efe3c8'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(120,90,50,.3)'; g.lineWidth = 3; g.strokeRect(38, 38, W - 76, H - 76);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#2c261d'; g.font = '600 80px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+    g.fillText('万历十五年', 88, 160);
+    g.fillStyle = '#7b6a4c'; g.font = '32px system-ui, sans-serif';
+    g.fillText('黄仁宇 · 1979　|　翻开第一页', 90, 225);
+    g.strokeStyle = '#c3ad82'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(88, 258); g.lineTo(W - 88, 258); g.stroke();
+
+    g.fillStyle = '#8a7550'; g.font = '600 34px system-ui, sans-serif';
+    g.fillText('导读', 90, 330);
+    g.fillStyle = '#3b3228'; g.font = '44px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+    let y = wrapText(g, '一本专写“无事发生”的书。1587 年表面四海升平，张居正已死五年，海瑞、戚继光相继离世，皇帝开始怠政。黄仁宇从这一年的平静里，听见了一个王朝齿轮咬不动的声音。',
+      90, 392, W - 180, 66, 5);
+
+    y += 78;
+    g.strokeStyle = '#c3ad82'; g.beginPath(); g.moveTo(88, y - 38); g.lineTo(W - 88, y - 38); g.stroke();
+    g.fillStyle = '#8a7550'; g.font = '600 34px system-ui, sans-serif';
+    g.fillText('我的读书笔记', 90, y);
+
+    const note = book.note || {};
+    y += 72;
+    g.fillStyle = '#a63b2c'; g.fillRect(90, y - 34, 6, 180);
+    g.fillStyle = '#8a7550'; g.font = '30px system-ui, sans-serif';
+    g.fillText('原文引用', 122, y);
+    g.fillStyle = '#3b3228'; g.font = '42px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+    y = wrapText(g, '「' + (note.quote || '原文待补') + '」', 122, y + 56, W - 240, 60, 3);
+    y += 18;
+    g.fillStyle = '#8a7550'; g.font = '30px system-ui, sans-serif';
+    g.textAlign = 'right'; g.fillText('—— ' + (note.source || ''), W - 92, y + 26); g.textAlign = 'left';
+
+    y += 118;
+    g.fillStyle = '#8a7550'; g.font = '30px system-ui, sans-serif';
+    g.fillText('我的感悟', 90, y);
+    g.fillStyle = '#3b3228'; g.font = '42px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+    wrapText(g, note.thought || '', 90, y + 58, W - 180, 60, 3);
+  });
+}
+
+function buildBookView(book) {
+  const g = new THREE.Group();
+  const W = 5.2, H = 7.0;
+  const root = new THREE.Group(); g.add(root);
+
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(.14, H, .5), mat(0x4a1f1a));
+  root.add(spine);
+  const left = new THREE.Mesh(new THREE.PlaneGeometry(W, H),
+    new THREE.MeshStandardMaterial({ map: bookPageTexture('left', book), roughness: .95, side: THREE.DoubleSide }));
+  left.position.set(-W / 2, 0, -.03); root.add(left);
+  const right = new THREE.Mesh(new THREE.PlaneGeometry(W, H),
+    new THREE.MeshStandardMaterial({ map: bookPageTexture('page', book), roughness: .95, side: THREE.DoubleSide }));
+  right.position.set(W / 2, 0, 0); root.add(right);
+
+  const hinge = new THREE.Group(); hinge.position.set(0, 0, .06); root.add(hinge);
+  const cover = new THREE.Mesh(new THREE.PlaneGeometry(W, H),
+    new THREE.MeshStandardMaterial({ map: bookPageTexture('cover', book), roughness: .8, side: THREE.DoubleSide }));
+  cover.position.set(W / 2, 0, 0); hinge.add(cover);
+
+  g.add(new THREE.AmbientLight(0xffffff, 1.5));
+  const key = new THREE.DirectionalLight(0xffe6c0, 1.8); key.position.set(6, 8, 10); g.add(key);
+  const fill = new THREE.DirectionalLight(0x9fb8d8, .5); fill.position.set(-8, 2, 6); g.add(fill);
+
+  let openT = 0, target = 0, openStart = 0;
+  return {
+    group: g, book,
+    open() { target = 1; openStart = performance.now(); },
+    close() { target = 0; openT = 0; openStart = 0; hinge.rotation.y = 0; },
+    update(t, dt) {
+      // 用绝对时间推进，避免某些环境 dt 为 0 时封面卡在起始帧
+      if (target === 1) openT = clamp((t - openStart) / 1100, 0, 1);
+      else openT += (target - openT) * Math.min(1, dt * 3.2);
+      hinge.rotation.y = -Math.PI * openT;
+      // 完全翻开后隐藏封面背面，避免镜像标题露出来
+      cover.visible = openT < .98;
+      root.rotation.y = Math.sin(t * .0004) * .035;
+    },
+  };
+}
+
 /* ---------- 7. 相机：球坐标 + 阻尼 ---------- */
 const VIEWS = {
   exterior: { tx: 0, ty: 2.6, tz: 0, yaw: .42, pitch: .24, r: 23,
               pitchRange: [.06, .78], yawRange: null, rRange: [14, 34] },
   interior: { tx: 0, ty: 4.1, tz: -3.2, yaw: 0, pitch: .03, r: 10.5,
               pitchRange: [-.12, .22], yawRange: [-.4, .4], rRange: [7.5, 12] },
+  book: { tx: 0, ty: 0, tz: 0, yaw: 0, pitch: 0, r: 10.5,
+          pitchRange: [0, 0], yawRange: [0, 0], rRange: [9, 14] },
 };
 let state = 'exterior';
 let active = null, activeCfg = null;
@@ -773,7 +1138,8 @@ function loadPalace(id) {
   Object.assign(view, VIEWS.exterior);
   Object.assign(goal, { yaw: view.yaw, pitch: view.pitch, r: view.r, yawRange: null });
   state = 'exterior';
-  document.body.classList.remove('inside');
+  document.body.classList.remove('inside', 'book');
+  closeReader();
   scene.fog.density = .014;
   $('subtitle').textContent = cfg.subtitle;
   $('hint').innerHTML = '拖动 <b>环视宫殿</b> · 点击 <b>宫殿</b> 进入';
@@ -815,7 +1181,10 @@ cv.addEventListener('pointermove', (e) => {
   if (!down) { cv.style.cursor = pick() ? 'pointer' : 'grab'; return; }
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   moved += Math.abs(dx) + Math.abs(dy);
-  goal.yaw -= dx * .005; goal.pitch += dy * .003; velYaw = -dx * .0012;
+  // 翻书页时不转相机，避免把书拧歪
+  if (state !== 'book') {
+    goal.yaw -= dx * .005; goal.pitch += dy * .003; velYaw = -dx * .0012;
+  }
   lastX = e.clientX; lastY = e.clientY;
 });
 cv.addEventListener('pointerup', (e) => {
@@ -823,33 +1192,58 @@ cv.addEventListener('pointerup', (e) => {
   if (moved >= 8 || performance.now() - downT >= 500 || state === 'transition') return;
   const hit = pick();
   if (state === 'exterior' && hit) enter();
-  else if (state === 'interior') hit ? openCard(hit.object.userData.book) : closeCard();
+  else if (state === 'interior') {
+    if (!hit) closeCard();
+    else if (hit.object.userData.book.bookView) enterBook();
+    else openCard(hit.object.userData.book);
+  }
 });
 cv.addEventListener('pointercancel', () => { down = false; });
-cv.addEventListener('wheel', (e) => { e.preventDefault(); goal.r += e.deltaY * .012; }, { passive: false });
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  goal.r += e.deltaY * .012;
+}, { passive: false });
 
 function switchTo(next) {
-  state = 'transition'; fade.classList.add('on'); closeCard();
+  state = 'transition'; fade.classList.add('on'); closeCard(); closeReader();
   if (next === 'interior') { goal.yaw = 0; goal.r = 15; }
+  if (next === 'book') bookView.close();
   setTimeout(() => {
     const V = VIEWS[next];
     Object.assign(view, V);
     Object.assign(goal, { yaw: V.yaw, pitch: V.pitch, r: V.r, yawRange: V.yawRange });
     active.group.visible = next === 'exterior';
     interior.visible = next === 'interior';
-    scene.fog.density = next === 'interior' ? .006 : .014;
+    bookView.group.visible = next === 'book';
+    scene.fog.density = next === 'interior' ? .006 : next === 'book' ? .003 : .014;
     document.body.classList.toggle('inside', next === 'interior');
+    document.body.classList.toggle('book', next === 'book');
     $('subtitle').textContent = next === 'interior'
-      ? activeCfg.name + ' · 藏书墙' : activeCfg.subtitle;
+      ? activeCfg.name + ' · 藏书墙'
+      : next === 'book' ? '《万历十五年》· 翻开第一页' : activeCfg.subtitle;
     $('hint').innerHTML = next === 'interior'
       ? '拖动 <b>小幅环视</b> · 点击 <b>书名</b> 查看'
-      : '拖动 <b>环视宫殿</b> · 点击 <b>宫殿</b> 进入';
+      : next === 'book'
+        ? '点 <b>目录</b> 切换章节 · 在右页写 <b>感悟</b>'
+        : '拖动 <b>环视宫殿</b> · 点击 <b>宫殿</b> 进入';
     state = next;
-    setTimeout(() => fade.classList.remove('on'), 90);
+    setTimeout(() => {
+      fade.classList.remove('on');
+      if (next === 'book') {
+        bookView.open();
+        // 翻书动画走完后再展开阅读器，保留「翻开第一页」的仪式感
+        setTimeout(() => {
+          if (state === 'book') {
+            openReader(bookView.book || activeCfg.books.find(b => b.bookView) || activeCfg.books[0]);
+          }
+        }, 1250);
+      }
+    }, 90);
   }, 460);
 }
 function enter() { if (state === 'exterior') switchTo('interior'); }
-function exit() { if (state === 'interior') switchTo('exterior'); }
+function enterBook() { if (state === 'interior') switchTo('book'); }
+function exit() { if (state === 'interior' || state === 'book') switchTo('exterior'); }
 $('back').addEventListener('click', exit);
 
 /* ---------- 10. 书名卡片 ---------- */
@@ -860,7 +1254,19 @@ function openCard(book) {
   $('cardTag').textContent = book.hero ? '藏书 · 001' : '藏书 · 待录入';
   $('cardTitle').textContent = '《' + book.t + '》';
   $('cardAuthor').textContent = book.author || '';
-  $('cardNote').textContent = book.note || '这本书还在上架中，这座宫殿目前只点亮了《' + (activeCfg.books.find(b => b.hero) || {}).t + '》。';
+  $('cardNext').textContent = '下一步：从书名翻开第一页';
+  // 兼容旧格式：note 为字符串时当作纯感悟，原文位置留空待补
+  const n = book.note;
+  $('cardNoteBlock').style.display = n ? '' : 'none';
+  if (n && typeof n === 'object') {
+    $('cardQuote').textContent = n.quote ? '「' + n.quote + '」' : '（原文待补）';
+    $('cardSource').textContent = n.source ? '—— ' + n.source : '';
+    $('cardThought').textContent = n.thought || '';
+  } else {
+    $('cardQuote').textContent = '（原文待补）';
+    $('cardSource').textContent = '';
+    $('cardThought').textContent = n || '';
+  }
   $('card').classList.add('show');
 }
 function closeCard() {
@@ -868,6 +1274,156 @@ function closeCard() {
   books.forEach(b => { b.userData.targetZ = b.userData.baseZ; });
 }
 $('cardClose').addEventListener('click', closeCard);
+
+/* ---------- 10.5 书页阅读器：目录 + 我的感悟 ----------
+   感悟先存浏览器 localStorage，不依赖后台；数据结构：
+   { 'c3': [{ text, time }], 'overview': [...] }                       */
+const NOTE_KEY = 'reading-palace-notes-v1';
+let readerBook = null, currentChapter = null;
+let noteMode = 'community'; // community=只读书友感受；mine=写自己的笔记
+
+function loadNotes() {
+  try { return JSON.parse(localStorage.getItem(NOTE_KEY)) || {}; }
+  catch (e) { return {}; }
+}
+function saveNotes(all) {
+  try { localStorage.setItem(NOTE_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function fmtTime(ms) {
+  return new Date(ms).toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+}
+function tocItems() {
+  const overview = [{ id: 'overview', no: '○', title: '总览', sub: '导读与整书笔记' }];
+  return overview.concat((readerBook && readerBook.chapters) || []);
+}
+
+function renderToc() {
+  const box = $('tocList'); box.innerHTML = '';
+  tocItems().forEach(it => {
+    const b = document.createElement('button');
+    b.className = 'toc-item' + (currentChapter === it.id ? ' active' : '');
+    const no = document.createElement('span'); no.className = 'toc-no'; no.textContent = it.no;
+    const name = document.createElement('span'); name.className = 'toc-name';
+    name.textContent = it.title;
+    const small = document.createElement('small'); small.textContent = it.sub || '';
+    name.appendChild(small);
+    b.append(no, name);
+    b.onclick = () => selectChapter(it.id);
+    box.appendChild(b);
+  });
+}
+
+function selectChapter(id) {
+  currentChapter = id;
+  let brief = '', quote = '', source = '';
+  if (id === 'overview') {
+    const n = readerBook.note || {};
+    brief = readerBook.brief || '';
+    quote = n.quote || ''; source = n.source || '';
+    $('pageChapter').textContent = '总览';
+  } else {
+    const ch = (readerBook.chapters || []).find(c => c.id === id);
+    if (!ch) return;
+    brief = ch.brief || ''; quote = ch.quote || ''; source = ch.source || '';
+    $('pageChapter').textContent = ch.no + ' · ' + ch.title;
+  }
+  $('pageBrief').textContent = brief;
+  $('pageQuoteText').textContent = quote ? '「' + quote + '」' : '这一章暂不放原文摘录，读完可以自己补一句。';
+  $('pageQuoteSource').textContent = source ? '—— ' + source : '';
+  renderNotes();
+  renderToc();
+}
+
+function renderNotes() {
+  const key = currentChapter || 'overview';
+  const community = ((readerBook && readerBook.communityNotes) || {})[key] || [];
+  const mine = loadNotes()[key] || [];
+  $('communityCount').textContent = '(' + community.length + ')';
+  $('mineCount').textContent = '(' + mine.length + ')';
+  $('tabCommunity').classList.toggle('active', noteMode === 'community');
+  $('tabMine').classList.toggle('active', noteMode === 'mine');
+  // 只读状态不显示输入框
+  $('noteCompose').style.display = noteMode === 'mine' ? '' : 'none';
+
+  const list = noteMode === 'community' ? community : mine;
+  const box = $('noteList'); box.innerHTML = '';
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'note-empty';
+    empty.textContent = noteMode === 'community'
+      ? '这一章还没有书友笔记，切到「我的笔记」先写一条吧。'
+      : '还没有自己的笔记。读到共鸣的地方，随手记一句。';
+    box.appendChild(empty);
+    return;
+  }
+  list.forEach((n, i) => {
+    const div = document.createElement('div');
+    div.className = 'note-card' + (noteMode === 'community' ? ' community' : '');
+    if (noteMode === 'community') {
+      const who = document.createElement('div'); who.className = 'note-author';
+      const avatar = document.createElement('span'); avatar.className = 'note-avatar';
+      avatar.textContent = (n.author || '友').slice(0, 1);
+      const name = document.createElement('span'); name.className = 'note-name';
+      name.textContent = n.author || '书友';
+      const tm = document.createElement('span'); tm.className = 'note-time';
+      tm.textContent = fmtTime(n.time);
+      who.append(avatar, name, tm);
+      const txt = document.createElement('div'); txt.className = 'note-card-text'; txt.textContent = n.text;
+      div.append(who, txt);
+    } else {
+      const txt = document.createElement('div'); txt.className = 'note-card-text'; txt.textContent = n.text;
+      const time = document.createElement('div'); time.className = 'note-card-time';
+      time.textContent = fmtTime(n.time);
+      const del = document.createElement('button');
+      del.className = 'note-del'; del.textContent = '×'; del.title = '删除这条';
+      del.onclick = () => deleteNote(i);
+      div.append(txt, time, del);
+    }
+    box.appendChild(div);
+  });
+}
+
+function addNote() {
+  const inp = $('noteInput');
+  const text = inp.value.trim();
+  if (!text) { inp.focus(); return; }
+  const all = loadNotes();
+  const key = currentChapter || 'overview';
+  (all[key] = all[key] || []).push({ text, time: Date.now() });
+  saveNotes(all);
+  inp.value = '';
+  noteMode = 'mine'; // 写完自动切到自己的笔记，立刻看到结果
+  renderNotes();
+}
+function deleteNote(i) {
+  const all = loadNotes();
+  const key = currentChapter || 'overview';
+  if (all[key]) { all[key].splice(i, 1); saveNotes(all); }
+  renderNotes();
+}
+
+function openReader(book) {
+  readerBook = book;
+  noteMode = 'community'; // 进书默认只读别人的感受
+  const want = new URLSearchParams(location.search).get('chapter');
+  const first = want && tocItems().some(c => c.id === want) ? want : 'overview';
+  selectChapter(first);
+  // 收起 3D 书页，避免和 DOM 阅读器两层文字重影
+  if (bookView) bookView.group.visible = false;
+  $('reader').classList.add('show');
+}
+function closeReader() { $('reader').classList.remove('show'); }
+
+$('readerBack').addEventListener('click', () => { closeReader(); switchTo('interior'); });
+$('readerExit').addEventListener('click', () => { closeReader(); switchTo('exterior'); });
+$('tabCommunity').addEventListener('click', () => { noteMode = 'community'; renderNotes(); });
+$('tabMine').addEventListener('click', () => { noteMode = 'mine'; renderNotes(); });
+$('noteAdd').addEventListener('click', addNote);
+$('noteInput').addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') addNote();
+});
 
 /* ---------- 11. 主循环 ---------- */
 function tick() {
@@ -877,6 +1433,7 @@ function tick() {
   if (!down && Math.abs(velYaw) > .00005) { goal.yaw += velYaw; velYaw *= .93; }
   applyView();
   active.update(t, dt);
+  bookView.update(t, dt);
   books.forEach(b => { b.position.z += (b.userData.targetZ - b.position.z) * .15; });
   renderer.render(scene, camera);
 }
@@ -884,8 +1441,15 @@ function tick() {
 /* ---------- 12. 启动 ---------- */
 const params = new URLSearchParams(location.search);
 loadPalace(params.get('palace') || PALACES[0].id);
+const heroBook = activeCfg.books.find(b => b.bookView) || activeCfg.books[0];
+bookView = buildBookView(heroBook);
+scene.add(bookView.group);
+bookView.group.visible = false;
 tick();
-if (params.has('inside')) switchTo('interior');
+// 调试参数：?book 直达翻书页，?inside&card 看书名卡
+if (params.has('book')) switchTo('book');
+else if (params.has('inside')) switchTo('interior');
+if (params.has('card') && books.length) setTimeout(() => openCard(books[0].userData.book), 700);
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
