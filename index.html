@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>读书宫殿</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root {
+    --ink: #efe3c8;
+    --muted: #a99e8a;
+    --gold: #d8b463;
+    --seal: #a63b2c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b111a; }
+  body {
+    font-family: "KaiTi", "STKaiti", "Songti SC", "SimSun", serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  canvas { display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  /* ---------- UI 覆盖层：默认不吃鼠标事件，只有按钮/卡片吃 ---------- */
+  #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+  .brand { position: absolute; top: 30px; left: 36px; display: flex; align-items: flex-start; gap: 14px; }
+  .seal {
+    width: 38px; height: 38px; border: 2px solid var(--seal); border-radius: 4px;
+    color: var(--seal); display: grid; place-items: center; font-size: 17px; line-height: 1;
+    letter-spacing: -2px; padding-right: 2px; transform: rotate(-4deg); opacity: .9;
+  }
+  .brand h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: 8px; }
+  .brand p { margin: 6px 0 0; font-size: 12px; letter-spacing: 3px; color: var(--muted); font-family: system-ui, sans-serif; }
+
+  #back {
+    position: absolute; top: 32px; right: 36px; pointer-events: auto;
+    display: none; padding: 9px 18px; border: 1px solid rgba(216,180,99,.45);
+    border-radius: 999px; background: rgba(15,22,32,.55); color: var(--gold);
+    font-family: inherit; font-size: 14px; letter-spacing: 2px; cursor: pointer;
+    backdrop-filter: blur(8px); transition: .2s;
+  }
+  #back:hover { background: rgba(216,180,99,.14); }
+  body.inside #back { display: block; }
+  /* 内景是浅色墙面，品牌字要反过来用深色；垫一层浅底避开顶部深色天花 */
+  body.inside .brand {
+    background: rgba(240,229,205,.88); padding: 8px 14px;
+    margin: -8px -14px; border-radius: 8px;
+  }
+  body.inside .brand h1 { color: #2c261d; }
+  body.inside .brand p { color: #6b5c42; }
+
+  /* 宫殿切换器：注册表里加一座宫殿，这里自动多一个按钮 */
+  #palaces {
+    position: absolute; left: 36px; bottom: 34px; pointer-events: auto;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  }
+  #palaces .label {
+    font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 2px;
+    color: var(--muted); margin-right: 2px;
+  }
+  #palaces button {
+    font-family: inherit; font-size: 13px; letter-spacing: 2px; cursor: pointer;
+    padding: 8px 16px; border-radius: 999px; color: var(--muted);
+    border: 1px solid rgba(239,227,200,.2); background: rgba(12,18,27,.55);
+    backdrop-filter: blur(8px); transition: .2s;
+  }
+  #palaces button:hover { color: var(--ink); border-color: rgba(239,227,200,.45); }
+  #palaces button.active {
+    color: var(--gold); border-color: rgba(216,180,99,.6); background: rgba(216,180,99,.14);
+  }
+  body.inside #palaces { display: none; }
+
+  #hint {
+    position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
+    padding: 10px 24px; border-radius: 999px; white-space: nowrap;
+    background: rgba(12,18,27,.6); border: 1px solid rgba(239,227,200,.14);
+    font-family: system-ui, sans-serif; font-size: 13px; letter-spacing: 2px;
+    color: var(--muted); backdrop-filter: blur(8px); transition: opacity .4s;
+  }
+  #hint b { color: var(--gold); font-weight: 500; }
+
+  #card {
+    position: absolute; right: 42px; bottom: 42px; width: 320px; pointer-events: auto;
+    padding: 26px 26px 22px; border-radius: 6px;
+    background: linear-gradient(160deg, #f3ead4, #e2d4b6); color: #2c261d;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5); border-top: 4px solid var(--seal);
+    opacity: 0; transform: translateY(14px); transition: .28s; visibility: hidden;
+  }
+  #card.show { opacity: 1; transform: translateY(0); visibility: visible; }
+  #card .tag { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 3px; color: #8a7550; }
+  #card h2 { margin: 14px 0 4px; font-size: 26px; letter-spacing: 2px; }
+  #card .author { font-family: system-ui, sans-serif; font-size: 13px; color: #7b6a4c; }
+  #card p { margin: 16px 0 0; font-size: 15px; line-height: 1.9; }
+  #card .next {
+    margin-top: 20px; padding-top: 14px; border-top: 1px dashed #b9a884;
+    font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 1px; color: #8a7550;
+  }
+  #card .close {
+    position: absolute; top: 12px; right: 16px; cursor: pointer; font-size: 20px;
+    color: #8a7550; line-height: 1;
+  }
+
+  #fade {
+    position: fixed; inset: 0; background: #080d14; opacity: 0; z-index: 20;
+    pointer-events: none; transition: opacity .45s ease;
+  }
+  #fade.on { opacity: 1; pointer-events: auto; }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+    background: #0b111a; color: var(--muted); font-size: 15px; letter-spacing: 4px;
+    transition: opacity .6s;
+  }
+  #loading.done { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 760px) {
+    .brand { top: 20px; left: 20px; } .brand h1 { font-size: 22px; }
+    #back { top: 22px; right: 18px; }
+    #palaces { left: 20px; bottom: 72px; gap: 6px; }
+    #palaces button { font-size: 11px; padding: 6px 11px; }
+    #hint { bottom: 20px; font-size: 11px; padding: 9px 16px; }
+    #card { right: 16px; left: 16px; bottom: 20px; width: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div class="brand">
+    <div class="seal">读书</div>
+    <div>
+      <h1>读书宫殿</h1>
+      <p id="subtitle">一座可以走进去的书房</p>
+    </div>
+  </div>
+  <button id="back">← 回到宫外</button>
+  <div id="palaces"><span class="label">宫殿</span></div>
+  <div id="hint">拖动 <b>环视宫殿</b> · 点击 <b>宫殿</b> 进入</div>
+  <div id="card">
+    <div class="close" id="cardClose">×</div>
+    <div class="tag" id="cardTag">藏书 · 001</div>
+    <h2 id="cardTitle"></h2>
+    <div class="author" id="cardAuthor"></div>
+    <p id="cardNote"></p>
+    <div class="next">下一步：从书名进入正文与笔记层</div>
+  </div>
+</div>
+
+<div id="fade"></div>
+<div id="loading">正在建造宫殿…</div>
+
+<script type="module">
+/* ============================================================
+   读书宫殿 · 多宫殿版
+   - 宫殿由 PALACES 注册表驱动：加一座宫殿 = 加一条配置
+   - 每座宫殿可独立指定：书单、配色、屋顶形制、相机、GLB 模型
+   - 程序化几何为默认外观；配置 modelUrl 即换成现成 GLB 模型
+   ============================================================ */
+
+let THREE;
+try {
+  THREE = await import('three');
+} catch (err) {
+  $('loading').textContent = 'Three.js 加载失败，请检查网络';
+  throw err;
+}
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- 1. 数据：宫殿注册表（扩展入口只有这里） ----------
+   加新宫殿：复制一项，改 id / name / books / style / modelUrl 即可。
+   modelUrl 填 GLB 路径（可为 Draco 压缩）就自动改用现成模型；
+   留 null 则用下面的程序化几何建造。                          */
+const BOOKS_HISTORY = [
+  { t: '史记', c: '#4a5a62' }, { t: '国史大纲', c: '#6b5545' },
+  { t: '乡土中国', c: '#5b6b52' },
+  { t: '万历十五年', c: '#8c3b32', hero: true, author: '黄仁宇 · 1979',
+    note: '从一场看似平平无奇的年份，看一个庞大帝国怎样被制度慢慢耗空。这一本，是宫殿里第一间亮着灯的书房。' },
+  { t: '中国历代政治得失', s: '历代政治得失', c: '#4c4a63' }, { t: '叫魂', c: '#7a4a3a' },
+  { t: '天朝的崩溃', c: '#3f5b63' }, { t: '显微镜下的大明', s: '显微镜下大明', c: '#63543c' },
+  { t: '红楼梦', c: '#7c3f4a' }, { t: '百年孤独', c: '#4b6252' },
+  { t: '人类简史', c: '#5a5a6e' }, { t: '全球通史', c: '#455a55' },
+  { t: '置身事内', c: '#6a5240' }, { t: '沉默的大多数', c: '#4a5266' },
+  { t: '江城', c: '#54604a' }, { t: '寻路中国', c: '#6b4b46' },
+  { t: '娱乐至死', c: '#5d4a5e' }, { t: '乌合之众', c: '#4d5c68' },
+  { t: '失控', c: '#3f5460' }, { t: '万历野获编', c: '#6d5540' },
+  { t: '利玛窦中国札记', s: '利玛窦札记', c: '#4e5d50' }, { t: '乡土重建', c: '#635b45' },
+  { t: '美的历程', c: '#754a48' }, { t: '中国古代服饰研究', s: '古代服饰研究', c: '#4a5a55' },
+];
+const BOOKS_CRAFT = [
+  { t: '算法导论', c: '#3f5460' }, { t: '编译原理', c: '#5a4b63' },
+  { t: '计算机网络', c: '#456055' },
+  { t: '代码整洁之道', c: '#7a4a3a', hero: true, author: 'Robert C. Martin',
+    note: '第二座宫殿的第一本。技术书讲的是取舍，史学书讲的是同一个取舍在漫长时间里的结果。' },
+  { t: '设计模式', c: '#6b5545' }, { t: '重构', c: '#4a5a62' },
+  { t: '深入理解计算机系统', s: '深入理解CS', c: '#5d4a5e' }, { t: '数据库系统概念', c: '#4d5c68' },
+  { t: '操作系统概念', c: '#63543c' }, { t: '分布式系统', c: '#4b6252' },
+  { t: '领域驱动设计', s: '领域驱动', c: '#754a48' }, { t: '人月神话', c: '#6d5540' },
+  { t: '程序员修炼之道', s: '修炼之道', c: '#54604a' },
+  { t: 'effective java', s: '高效Java', c: '#5a5a6e' },
+  { t: 'JavaScript高级程序设计', s: 'JS程序设计', c: '#6a5240' }, { t: '图解HTTP', c: '#3f5b63' },
+  { t: '深度工作', c: '#4a5a62' }, { t: '人件', c: '#6b5545' },
+  { t: '代码大全', c: '#5b6b52' }, { t: '软件工程', c: '#7a4a3a' },
+  { t: '计算机组成原理', s: '计算机组成', c: '#3f5b63' }, { t: '测试驱动开发', c: '#63543c' },
+  { t: '微服务设计', c: '#7c3f4a' }, { t: '前端工程化', c: '#4b6252' },
+];
+
+const PALACES = [
+  {
+    id: 'wenyuan', name: '文渊阁', subtitle: '藏书之殿 · 青瓦朱柱',
+    books: BOOKS_HISTORY,
+    style: { roof: '#2f4a4a', roofCss: '#2f4a4a', pillar: 0x8c3229, wall: 0xd8c9a8, gold: 0xc9a24f },
+    tiers: 2, view: { yaw: .42, r: 23 },
+    modelUrl: null, // 例：'./assets/tahedian.glb'
+  },
+  {
+    id: 'tianyi', name: '天一阁', subtitle: '匠作之殿 · 灰瓦赭柱',
+    books: BOOKS_CRAFT,
+    style: { roof: '#3b4a55', roofCss: '#3b4a55', pillar: 0x7a4234, wall: 0xd2c6ab, gold: 0xbfa46a },
+    tiers: 1, view: { yaw: -.34, r: 21 },
+    modelUrl: null,
+  },
+];
+
+/* ---------- 2. 渲染器 / 场景 / 相机 ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b111a);
+scene.fog = new THREE.FogExp2(0x0b111a, .014);
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, .1, 200);
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const clock = new THREE.Clock();
+
+const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({
+  color, roughness: .85, metalness: .02, ...opts,
+});
+
+/* ---------- 3. 程序化贴图与几何 ---------- */
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function bookTexture(book) {
+  return canvasTexture(320, 480, (g, W, H) => {
+    g.fillStyle = book.c; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.16)';
+    g.fillRect(0, 0, 14, H); g.fillRect(W - 14, 0, 14, H);
+    const line = book.hero ? '#e6c877' : 'rgba(246,236,214,.42)';
+    g.strokeStyle = line; g.lineWidth = book.hero ? 5 : 2;
+    g.strokeRect(26, 26, W - 52, H - 52);
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(48, 76); g.lineTo(W - 48, 76); g.stroke();
+    g.beginPath(); g.moveTo(48, H - 76); g.lineTo(W - 48, H - 76); g.stroke();
+    const chars = Array.from(book.s || book.t);
+    const usable = H - 170;
+    const size = Math.min(chars.length > 6 ? 44 : 54, usable / chars.length * .88);
+    const gap = Math.min(64, usable / chars.length);
+    g.font = `600 ${size}px "KaiTi","STKaiti","Songti SC","SimSun",serif`;
+    g.fillStyle = book.hero ? '#f7e8bb' : '#f2e7cf';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const y0 = H / 2 - (chars.length - 1) * gap / 2;
+    chars.forEach((ch, i) => g.fillText(ch, W / 2, y0 + i * gap));
+    if (book.hero) {
+      g.fillStyle = '#e6c877'; g.beginPath();
+      g.arc(W / 2, H - 52, 6, 0, Math.PI * 2); g.fill();
+    }
+  });
+}
+
+function plaqueTexture(text) {
+  return canvasTexture(1024, 200, (g, W, H) => {
+    g.fillStyle = '#2a2018'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#c9a24f'; g.lineWidth = 8; g.strokeRect(16, 16, W - 32, H - 32);
+    g.fillStyle = '#e4c67c';
+    g.font = '600 96px "KaiTi","STKaiti","Songti SC","SimSun",serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, W / 2, H / 2 + 6);
+  });
+}
+
+function glowTexture() {
+  return canvasTexture(256, 256, (g, W, H) => {
+    const grad = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W / 2);
+    grad.addColorStop(0, 'rgba(255,205,120,.95)');
+    grad.addColorStop(.35, 'rgba(255,170,80,.38)');
+    grad.addColorStop(1, 'rgba(255,150,60,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  });
+}
+
+/* 瓦垄纹理：明暗相间的纵向条纹，让平屋面读出"瓦"的质感 */
+function tileTexture(base) {
+  const tex = canvasTexture(128, 128, (g, W, H) => {
+    g.fillStyle = base; g.fillRect(0, 0, W, H);
+    for (let x = 0; x < W; x += 16) {
+      g.fillStyle = 'rgba(255,255,255,.09)'; g.fillRect(x, 0, 8, H);
+      g.fillStyle = 'rgba(0,0,0,.20)'; g.fillRect(x + 8, 0, 8, H);
+      g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1.5;
+      for (let y = 0; y < H; y += 32) {
+        g.beginPath(); g.arc(x + 8, y + 16, 7, Math.PI, 0); g.stroke();
+      }
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  return tex;
+}
+
+/* 格扇窗纸：木格 + 暖色纸，外景宫墙与内景侧墙共用 */
+function latticeTexture() {
+  return canvasTexture(128, 256, (c, W, H) => {
+    c.fillStyle = '#7a4a33'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#d8b46a'; c.lineWidth = 4; c.strokeRect(10, 10, W - 20, H - 20);
+    c.lineWidth = 2;
+    for (let x = 24; x < W - 20; x += 24) { c.beginPath(); c.moveTo(x, 18); c.lineTo(x, H - 18); c.stroke(); }
+    for (let y = 40; y < H - 20; y += 32) { c.beginPath(); c.moveTo(18, y); c.lineTo(W - 18, y); c.stroke(); }
+  });
+}
+
+/* 四坡庑殿顶：外角抬 lift 即飞檐翘角；带 UV 才能贴瓦垄 */
+function hipRoof(w, d, h, material, lift = 0) {
+  const a = w / 2, b = d / 2, r = w * .26;
+  const v = [
+    -a,lift,b,  a,lift,b,  r,h,0,   -a,lift,b,  r,h,0,  -r,h,0,
+     a,lift,-b, -a,lift,-b, -r,h,0,  a,lift,-b, -r,h,0,  r,h,0,
+    -a,lift,-b, -a,lift,b,  -r,h,0,
+     a,lift,b,   a,lift,-b,  r,h,0,
+  ];
+  const uv = [];
+  for (let i = 0; i < v.length; i += 3) uv.push(v[i] / w + .5, v[i + 2] / d + .5);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, material);
+}
+
+/* 斗拱：柱头上方交错出挑的小木块，只堆三层，够看又不堆代码 */
+function addDougong(g, x, y, z, wood, gold) {
+  for (let i = 0; i < 3; i++) {
+    const len = .95 + i * .38;
+    const a = new THREE.Mesh(new THREE.BoxGeometry(len, .13, .26), i === 1 ? gold : wood);
+    a.position.set(x, y + i * .17, z); g.add(a);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(.26, .13, len), wood);
+    b.position.set(x, y + i * .17 + .07, z); g.add(b);
+  }
+}
+
+/* ---------- 4. 程序化宫殿（默认外观） ---------- */
+function buildProceduralPalace(cfg, g) {
+  const S = cfg.style;
+  const STONE = mat(0xb9ab90), STONE_D = mat(0x8d836e);
+  const RED = mat(S.pillar), GOLD = mat(S.gold, { metalness: .35, roughness: .5 });
+  const ROOF = mat(0xffffff, { map: tileTexture(S.roofCss), side: THREE.DoubleSide });
+  const ROOF_D = mat(new THREE.Color(S.roof).multiplyScalar(.7));
+  const WALL = mat(S.wall), WOOD = mat(0x4a352a);
+  const BASE_TOP = 1.22, PILLAR_H = 4.1;
+
+  // 台基三层 + 汉白玉栏杆
+  [[14.5,.55,9.5,0],[13.4,.5,8.6,.52],[12.4,.45,7.8,1]].forEach(([w,h,d,y], i) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), i === 0 ? STONE_D : STONE);
+    m.position.y = y; g.add(m);
+  });
+  for (const z of [4.05, -4.05]) {
+    for (let x = -6; x <= 6; x += 1.2) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.14, .62, .14), STONE);
+      post.position.set(x, BASE_TOP + .31, z); g.add(post);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(12.4, .12, .14), STONE);
+    rail.position.set(0, BASE_TOP + .58, z); g.add(rail);
+  }
+
+  // 台阶 + 丹陛石
+  for (let i = 0; i < 4; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(4.4 - i * .12, .3, .62), STONE);
+    s.position.set(0, .15 + i * .3, 4.6 + (3 - i) * .6); g.add(s);
+  }
+  const carved = canvasTexture(128, 512, (c, W, H) => {
+    c.fillStyle = '#a89a7f'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#d8c9a3'; c.lineWidth = 4;
+    for (let y = 40; y < H; y += 90) {
+      c.beginPath(); c.arc(W / 2, y, 22, Math.PI * .15, Math.PI * .85); c.stroke();
+      c.beginPath(); c.arc(W / 2, y + 34, 16, Math.PI, 0); c.stroke();
+    }
+  });
+  const ramp = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.8),
+    new THREE.MeshStandardMaterial({ map: carved, roughness: .9 }));
+  ramp.rotation.x = -Math.PI / 3; ramp.position.set(0, .72, 5.25); g.add(ramp);
+
+  // 柱网 + 斗拱；前后各 6 根
+  for (const z of [-2.9, 2.9]) {
+    for (let i = 0; i < 6; i++) {
+      const x = -5 + i * 2;
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(.38, .44, .22, 12), STONE_D);
+      foot.position.set(x, BASE_TOP + .11, z); g.add(foot);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(.27, .3, PILLAR_H, 14), RED);
+      p.position.set(x, BASE_TOP + .22 + PILLAR_H / 2, z); g.add(p);
+      // 斗拱顶面要低于檐口，否则从斜上方看会穿出瓦面变成一排小横条
+      addDougong(g, x, BASE_TOP + .22 + PILLAR_H - .35, z, WOOD, GOLD);
+    }
+  }
+
+  // 墙、格扇、门
+  // 四面实心围合：墙面一直顶到檐口，门窗只是贴在墙上的装饰层
+  const WALL_H = 4.32, WALL_Y = BASE_TOP + WALL_H / 2;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(11.6, WALL_H, .3), WALL);
+  back.position.set(0, WALL_Y, -2.9); g.add(back);
+  // 前墙稍微后退，让门与格扇贴在它前面，缝隙处看到的是墙而不是室内
+  const front = new THREE.Mesh(new THREE.BoxGeometry(11.6, WALL_H, .3), WALL);
+  front.position.set(0, WALL_Y, 2.78); g.add(front);
+  const lattice = latticeTexture();
+
+  // 左右山墙：补上建筑本体的两侧，否则斜着看是空通着的
+  for (const side of [-1, 1]) {
+    const x = side * 5.8;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(.26, WALL_H, 5.8), WALL);
+    wall.position.set(x, WALL_Y, 0); g.add(wall);
+    // 墙脚木裙板
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(.34, .85, 5.9), WOOD);
+    skirt.position.set(x + side * .06, BASE_TOP + .42, 0); g.add(skirt);
+    // 两扇格扇窗，朝外
+    for (const z of [-1.5, 1.5]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.3),
+        new THREE.MeshStandardMaterial({ map: lattice, roughness: .9 }));
+      win.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      win.position.set(x + side * .15, BASE_TOP + 2.25, z); g.add(win);
+      for (const y of [BASE_TOP + 1.05, BASE_TOP + 3.45]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(.18, .12, 2.3), WOOD);
+        trim.position.set(x + side * .2, y, z); g.add(trim);
+      }
+    }
+    // 转角立柱压边
+    for (const z of [-2.9, 2.9]) {
+      const corner = new THREE.Mesh(new THREE.BoxGeometry(.36, WALL_H, .36), RED);
+      corner.position.set(x, WALL_Y, z); g.add(corner);
+    }
+  }
+  for (const x of [-4.2, -2.4, 2.4, 4.2]) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 3),
+      new THREE.MeshStandardMaterial({ map: lattice }));
+    win.position.set(x, BASE_TOP + 2, 2.97); g.add(win);
+  }
+  const doorTex = canvasTexture(256, 384, (c, W, H) => {
+    c.fillStyle = '#2b1a14'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#b98c3e'; c.lineWidth = 10; c.strokeRect(12, 12, W - 24, H - 24);
+    c.fillStyle = '#4a2a1c';
+    c.fillRect(26, 26, W / 2 - 30, H - 52); c.fillRect(W / 2 + 4, 26, W / 2 - 30, H - 52);
+    c.fillStyle = '#d8ad54';
+    for (let r = 0; r < 5; r++) for (let col = 0; col < 3; col++) {
+      c.beginPath(); c.arc(52 + col * 26, 66 + r * 62, 5, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(W - 52 - col * 26, 66 + r * 62, 5, 0, Math.PI * 2); c.fill();
+    }
+  });
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.9),
+    new THREE.MeshBasicMaterial({ map: doorTex }));
+  door.position.set(0, BASE_TOP + 1.95, 2.96); g.add(door);
+
+  // 屋顶：tiers=2 重檐，tiers=1 单檐；外角 lift 制造翘角
+  function addRoof(w, d, h, y, lift) {
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(w, .28, d), ROOF_D);
+    eave.position.y = y; g.add(eave);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(w + .1, .14, d + .1),
+      mat(0x3e6f6a));
+    band.position.y = y + .2; g.add(band);
+    const roof = hipRoof(w * .94, d * .94, h, ROOF, lift);
+    roof.position.y = y + .27; g.add(roof);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(w * .52, .18, .24), ROOF_D);
+    ridge.position.y = y + .27 + h; g.add(ridge);
+  }
+  addRoof(15.4, 9.6, 2.0, BASE_TOP + PILLAR_H + .35, .55);
+  if (cfg.tiers === 2) {
+    const waist = new THREE.Mesh(new THREE.BoxGeometry(9.2, .34, 6.2), ROOF_D);
+    waist.position.y = BASE_TOP + PILLAR_H + 2.55; g.add(waist);
+    const upperBody = new THREE.Mesh(new THREE.BoxGeometry(7.9, 1.9, 5.0), WALL);
+    upperBody.position.y = BASE_TOP + PILLAR_H + 1.95; g.add(upperBody);
+    // 注：不在楼身正面加竖柱——下檐屋面会把它截成几截露在瓦上
+    addRoof(8.4, 5.4, 1.5, BASE_TOP + PILLAR_H + 2.95, .42);
+  }
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(.34, 16, 12), GOLD);
+  finial.position.y = BASE_TOP + PILLAR_H + (cfg.tiers === 2 ? 4.75 : 2.65); g.add(finial);
+  return { topY: finial.position.y };
+}
+
+/* 若配置了 modelUrl，异步加载 GLB（支持 Draco），失败则回退程序化 */
+async function loadExternalModel(cfg, g) {
+  try {
+    const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/loaders/DRACOLoader.js'),
+    ]);
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/');
+    const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(cfg.modelUrl);
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = 14 / Math.max(size.x, size.z, 1);
+    gltf.scene.scale.setScalar(scale);
+    const center = box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+    gltf.scene.position.set(-center.x, -box.min.y * scale, -center.z);
+    g.add(gltf.scene);
+    console.info('[读书宫殿] 已加载外部模型：' + cfg.name);
+  } catch (e) {
+    console.warn('[读书宫殿] 模型加载失败，回退程序化几何：', e);
+    buildProceduralPalace(cfg, g);
+  }
+}
+
+function disposeTree(root) {
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    ms.forEach((m) => {
+      if (m.map) m.map.dispose();
+      m.dispose();
+    });
+  });
+}
+
+/* ---------- 5. 建一座宫殿：统一的对外结构 ---------- */
+function buildPalace(cfg) {
+  const group = new THREE.Group();
+  const STONE = mat(0x161f29);
+  const paveTex = canvasTexture(256, 256, (c, W, H) => {
+    c.fillStyle = '#1a2330'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(196,174,132,.11)'; c.lineWidth = 2;
+    for (let i = 0; i <= W; i += 64) {
+      c.beginPath(); c.moveTo(i, 0); c.lineTo(i, H); c.stroke();
+      c.beginPath(); c.moveTo(0, i); c.lineTo(W, i); c.stroke();
+    }
+  });
+  paveTex.wrapS = paveTex.wrapT = THREE.RepeatWrapping;
+  paveTex.repeat.set(18, 18);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160),
+    mat(0xffffff, { map: paveTex }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -.02; group.add(ground);
+
+  /* 左右宫墙：把空地围成院落。相机转到墙外侧时淡出，免得挡住宫殿 */
+  const sideWalls = [];
+  const wallLattice = latticeTexture();
+  for (const side of [-1, 1]) {
+    const wg = new THREE.Group();
+    const fade = { transparent: true, depthWrite: true };
+    const plaster = mat(new THREE.Color(cfg.style.pillar).multiplyScalar(.6), fade);
+    const stone = mat(0x8d836e, fade);
+    const cap = mat(0x2b4049, fade);
+    const wood = mat(0x4a352a, fade);
+    const paper = mat(0xffffff, { ...fade, map: wallLattice, roughness: .9 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffb45e, transparent: true, depthWrite: true });
+    const mats = [plaster, stone, cap, wood, paper, lampMat];
+    const X = side * 12.6;
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.7, 3.4, 30), plaster);
+    body.position.set(X, 1.7, 0); wg.add(body);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.0, .45, 30.4), stone);
+    foot.position.set(X, .22, 0); wg.add(foot);
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(1.15, .22, 30.8), cap);
+    eave.position.set(X, 3.5, 0); wg.add(eave);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(.78, .16, 30.8), cap);
+    ridge.position.set(X, 3.68, 0); wg.add(ridge);
+    for (let z = -13.5; z <= 13.5; z += 3) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.28, 3.4, .36), wood);
+      post.position.set(X - side * .42, 1.72, z); wg.add(post);
+    }
+    for (const z of [-9, -3, 3, 9]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.5), paper);
+      win.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      win.position.set(X - side * .38, 2.05, z); wg.add(win);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(.16, 12, 8), lampMat);
+      lamp.position.set(X - side * .72, 3.05, z + 1.6); wg.add(lamp);
+    }
+    group.add(wg);
+    sideWalls.push({ side, x: X, mats });
+  }
+
+  if (cfg.modelUrl) loadExternalModel(cfg, group);
+  else buildProceduralPalace(cfg, group);
+
+  // 灯笼
+  for (const x of [-4.2, 4.2]) {
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffa64d }));
+    lantern.position.set(x, 4.5, 3.15); group.add(lantern);
+    const pl = new THREE.PointLight(0xff9a45, 22, 16, 2);
+    pl.position.copy(lantern.position); group.add(pl);
+  }
+  // 门光晕
+  const glowMat = new THREE.SpriteMaterial({
+    map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const glow = new THREE.Sprite(glowMat);
+  glow.scale.set(5.6, 5.6, 1); glow.position.set(0, 3.3, 3.35); group.add(glow);
+
+  // 星尘
+  const pos = [];
+  for (let i = 0; i < 260; i++) {
+    pos.push((Math.random() - .5) * 70, Math.random() * 22 - 2, (Math.random() - .5) * 70);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const dust = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xffd9a0, size: .16, map: glowTexture(), transparent: true,
+    opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  }));
+  group.add(dust);
+
+  // 光
+  group.add(new THREE.AmbientLight(0x7d8fae, 1.1));
+  const sun = new THREE.DirectionalLight(0xffd8a2, 1.4);
+  sun.position.set(9, 16, 12); group.add(sun);
+  const rim = new THREE.DirectionalLight(0x5f7fa8, .7);
+  rim.position.set(-10, 6, -8); group.add(rim);
+
+  // 点击代理：透明大盒子，Raycaster 只打它
+  const hitBox = new THREE.Mesh(new THREE.BoxGeometry(16, 12, 10),
+    new THREE.MeshBasicMaterial({ visible: false }));
+  hitBox.position.y = 5.6; group.add(hitBox);
+
+  return {
+    group, hitBox, glowMat, glow,
+    update(t, dt) {
+      glowMat.opacity = .38 + Math.sin(t * .002) * .12;
+      glow.scale.setScalar(5.5 + Math.sin(t * .002) * .4);
+      dust.rotation.y += dt * .008;
+      // 相机越过某侧宫墙后，那面墙淡出；回到院内再淡入
+      for (const w of sideWalls) {
+        const outside = w.side > 0 ? camera.position.x > w.x - .5 : camera.position.x < w.x + .5;
+        const target = outside ? .08 : 1;
+        for (const m of w.mats) {
+          m.opacity += (target - m.opacity) * .12;
+          m.depthWrite = m.opacity > .5;
+        }
+      }
+    },
+  };
+}
+
+/* ---------- 6. 书名墙：跟着宫殿配置重建 ---------- */
+let interior = null, books = [];
+function buildBookWall(cfg) {
+  const g = new THREE.Group();
+  const ROOM = mat(0xe6dcc4), FLOOR = mat(0x3b332a), SHELF = mat(0x4a372a);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(26, .2, 20), FLOOR);
+  floor.position.set(0, -.1, -2); g.add(floor);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(14, 8.2, .4), ROOM);
+  wall.position.set(0, 4, -3.6); g.add(wall);
+  const sideLattice = latticeTexture();
+  for (const x of [-8.4, 8.4]) {
+    const s = Math.sign(x);
+    const side = new THREE.Mesh(new THREE.BoxGeometry(.4, 8.2, 16), ROOM);
+    side.position.set(x, 4, 3); g.add(side);
+    // 木裙板 + 格扇挂屏，把空白侧墙变成有内容的走廊
+    const dado = new THREE.Mesh(new THREE.BoxGeometry(.55, 1.25, 16), SHELF);
+    dado.position.set(x - s * .1, .62, 3); g.add(dado);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(.6, .1, 16), mat(0x35281f));
+    rail.position.set(x - s * .14, 1.28, 3); g.add(rail);
+    for (const z of [-2.4, 1.2, 4.8]) {
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 3.2),
+        new THREE.MeshStandardMaterial({ map: sideLattice, roughness: .9 }));
+      panel.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2;
+      panel.position.set(x - s * .23, 4.2, z); g.add(panel);
+      for (const y of [2.55, 5.85]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(.18, .12, 3.1), SHELF);
+        trim.position.set(x - s * .28, y, z); g.add(trim);
+      }
+    }
+  }
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(26, .3, 20), mat(0x2a2620));
+  ceiling.position.set(0, 8.2, -2); g.add(ceiling);
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(5.2, .9),
+    new THREE.MeshBasicMaterial({ map: plaqueTexture('读 书 宫 殿') }));
+  plaque.position.set(0, 7.55, -3.34); g.add(plaque);
+
+  const list = [];
+  const BW = 1.28, GAP = .16, rowY = [1.55, 3.72, 5.89];
+  cfg.books.forEach((book, i) => {
+    const row = Math.floor(i / 8), col = i % 8;
+    const sideMat = mat(new THREE.Color(book.c).multiplyScalar(.72));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(BW, 1.92, .34), [
+      sideMat, sideMat, sideMat, sideMat,
+      new THREE.MeshStandardMaterial({ map: bookTexture(book), roughness: .9 }), sideMat,
+    ]);
+    m.position.set((col - 3.5) * (BW + GAP), rowY[row], book.hero ? -3.02 : -3.18);
+    m.userData = { book, baseZ: m.position.z, targetZ: m.position.z };
+    g.add(m); list.push(m);
+  });
+  for (const y of [.5, 2.67, 4.84, 7.01]) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(14.4, .13, .72), SHELF);
+    s.position.set(0, y, -3.2); g.add(s);
+  }
+  g.add(new THREE.AmbientLight(0xfff0d6, 1.5));
+  const lamp = new THREE.PointLight(0xffd7a0, 55, 24, 2);
+  lamp.position.set(0, 7, 3); g.add(lamp);
+  const fill = new THREE.DirectionalLight(0xffffff, .6);
+  fill.position.set(2, 5, 8); g.add(fill);
+  return { group: g, books: list };
+}
+
+/* ---------- 7. 相机：球坐标 + 阻尼 ---------- */
+const VIEWS = {
+  exterior: { tx: 0, ty: 2.6, tz: 0, yaw: .42, pitch: .24, r: 23,
+              pitchRange: [.06, .78], yawRange: null, rRange: [14, 34] },
+  interior: { tx: 0, ty: 4.1, tz: -3.2, yaw: 0, pitch: .03, r: 10.5,
+              pitchRange: [-.12, .22], yawRange: [-.4, .4], rRange: [7.5, 12] },
+};
+let state = 'exterior';
+let active = null, activeCfg = null;
+const view = { ...VIEWS.exterior };
+const goal = { yaw: view.yaw, pitch: view.pitch, r: view.r };
+let velYaw = 0;
+
+function applyView() {
+  if (goal.yawRange) goal.yaw = clamp(goal.yaw, ...goal.yawRange);
+  goal.pitch = clamp(goal.pitch, ...view.pitchRange);
+  goal.r = clamp(goal.r, ...view.rRange);
+  view.yaw += (goal.yaw - view.yaw) * .12;
+  view.pitch += (goal.pitch - view.pitch) * .12;
+  view.r += (goal.r - view.r) * .12;
+  const cp = Math.cos(view.pitch);
+  camera.position.set(
+    view.tx + view.r * cp * Math.sin(view.yaw),
+    view.ty + view.r * Math.sin(view.pitch),
+    view.tz + view.r * cp * Math.cos(view.yaw)
+  );
+  camera.lookAt(view.tx, view.ty, view.tz);
+}
+
+/* ---------- 8. 加载 / 切换宫殿 ---------- */
+function renderSwitcher() {
+  const box = $('palaces');
+  box.querySelectorAll('button').forEach(b => b.remove());
+  PALACES.forEach(p => {
+    const b = document.createElement('button');
+    b.textContent = p.name;
+    b.className = p.id === activeCfg.id ? 'active' : '';
+    b.onclick = () => changePalace(p.id);
+    box.appendChild(b);
+  });
+}
+
+function loadPalace(id) {
+  const cfg = PALACES.find(p => p.id === id) || PALACES[0];
+  if (active) { scene.remove(active.group); disposeTree(active.group); }
+  if (interior) { scene.remove(interior); disposeTree(interior); }
+  activeCfg = cfg;
+  active = buildPalace(cfg);
+  scene.add(active.group);
+  const wall = buildBookWall(cfg);
+  interior = wall.group; books = wall.books;
+  scene.add(interior); interior.visible = false;
+
+  Object.assign(VIEWS.exterior, { yaw: cfg.view.yaw, r: cfg.view.r });
+  Object.assign(view, VIEWS.exterior);
+  Object.assign(goal, { yaw: view.yaw, pitch: view.pitch, r: view.r, yawRange: null });
+  state = 'exterior';
+  document.body.classList.remove('inside');
+  scene.fog.density = .014;
+  $('subtitle').textContent = cfg.subtitle;
+  $('hint').innerHTML = '拖动 <b>环视宫殿</b> · 点击 <b>宫殿</b> 进入';
+  renderSwitcher();
+}
+
+const fade = $('fade');
+function changePalace(id) {
+  if (state === 'transition' || id === activeCfg.id) return;
+  state = 'transition';
+  fade.classList.add('on');
+  closeCard();
+  setTimeout(() => {
+    loadPalace(id);
+    setTimeout(() => fade.classList.remove('on'), 90);
+  }, 460);
+}
+
+/* ---------- 9. 拖拽 / 点击 / 进出 ---------- */
+let down = false, moved = 0, lastX = 0, lastY = 0, downT = 0;
+function setPointer(e) {
+  pointer.x = (e.clientX / innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+}
+function pick() {
+  raycaster.setFromCamera(pointer, camera);
+  if (state === 'exterior') return raycaster.intersectObject(active.hitBox, false).length > 0;
+  if (state === 'interior') return raycaster.intersectObjects(books, false)[0] || null;
+  return null;
+}
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', (e) => {
+  down = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+  downT = performance.now(); velYaw = 0; setPointer(e);
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', (e) => {
+  setPointer(e);
+  if (!down) { cv.style.cursor = pick() ? 'pointer' : 'grab'; return; }
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  goal.yaw -= dx * .005; goal.pitch += dy * .003; velYaw = -dx * .0012;
+  lastX = e.clientX; lastY = e.clientY;
+});
+cv.addEventListener('pointerup', (e) => {
+  down = false; setPointer(e);
+  if (moved >= 8 || performance.now() - downT >= 500 || state === 'transition') return;
+  const hit = pick();
+  if (state === 'exterior' && hit) enter();
+  else if (state === 'interior') hit ? openCard(hit.object.userData.book) : closeCard();
+});
+cv.addEventListener('pointercancel', () => { down = false; });
+cv.addEventListener('wheel', (e) => { e.preventDefault(); goal.r += e.deltaY * .012; }, { passive: false });
+
+function switchTo(next) {
+  state = 'transition'; fade.classList.add('on'); closeCard();
+  if (next === 'interior') { goal.yaw = 0; goal.r = 15; }
+  setTimeout(() => {
+    const V = VIEWS[next];
+    Object.assign(view, V);
+    Object.assign(goal, { yaw: V.yaw, pitch: V.pitch, r: V.r, yawRange: V.yawRange });
+    active.group.visible = next === 'exterior';
+    interior.visible = next === 'interior';
+    scene.fog.density = next === 'interior' ? .006 : .014;
+    document.body.classList.toggle('inside', next === 'interior');
+    $('subtitle').textContent = next === 'interior'
+      ? activeCfg.name + ' · 藏书墙' : activeCfg.subtitle;
+    $('hint').innerHTML = next === 'interior'
+      ? '拖动 <b>小幅环视</b> · 点击 <b>书名</b> 查看'
+      : '拖动 <b>环视宫殿</b> · 点击 <b>宫殿</b> 进入';
+    state = next;
+    setTimeout(() => fade.classList.remove('on'), 90);
+  }, 460);
+}
+function enter() { if (state === 'exterior') switchTo('interior'); }
+function exit() { if (state === 'interior') switchTo('exterior'); }
+$('back').addEventListener('click', exit);
+
+/* ---------- 10. 书名卡片 ---------- */
+function openCard(book) {
+  books.forEach(b => { b.userData.targetZ = b.userData.baseZ; });
+  const m = books.find(b => b.userData.book === book);
+  if (m) m.userData.targetZ = m.userData.baseZ + .28;
+  $('cardTag').textContent = book.hero ? '藏书 · 001' : '藏书 · 待录入';
+  $('cardTitle').textContent = '《' + book.t + '》';
+  $('cardAuthor').textContent = book.author || '';
+  $('cardNote').textContent = book.note || '这本书还在上架中，这座宫殿目前只点亮了《' + (activeCfg.books.find(b => b.hero) || {}).t + '》。';
+  $('card').classList.add('show');
+}
+function closeCard() {
+  $('card').classList.remove('show');
+  books.forEach(b => { b.userData.targetZ = b.userData.baseZ; });
+}
+$('cardClose').addEventListener('click', closeCard);
+
+/* ---------- 11. 主循环 ---------- */
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), .05);
+  const t = performance.now();
+  if (!down && Math.abs(velYaw) > .00005) { goal.yaw += velYaw; velYaw *= .93; }
+  applyView();
+  active.update(t, dt);
+  books.forEach(b => { b.position.z += (b.userData.targetZ - b.position.z) * .15; });
+  renderer.render(scene, camera);
+}
+
+/* ---------- 12. 启动 ---------- */
+const params = new URLSearchParams(location.search);
+loadPalace(params.get('palace') || PALACES[0].id);
+tick();
+if (params.has('inside')) switchTo('interior');
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+$('loading').classList.add('done');
+setTimeout(() => $('loading').remove(), 700);
+</script>
+</body>
+</html>
